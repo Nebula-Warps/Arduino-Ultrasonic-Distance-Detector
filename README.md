@@ -1,8 +1,6 @@
-# Arduino Ultrasonic Distance Detector (Tinkercad Simulation)
+# Portable Arduino Ultrasonic Distance Detector
 
 This project is a C++ program for an Arduino microcontroller that measures distance using an ultrasonic sensor (HC-SR04) and displays the results on a 16x2 LCD screen. 
-
-*Note: This project was built and tested using Tinkercad's circuit simulator. The logic, physics calculations, and wiring remain identical for the physical hardware version.*
 
 ## Tech Stack
 *   **Language:** C++
