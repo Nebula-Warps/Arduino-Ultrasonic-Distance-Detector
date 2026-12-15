@@ -1,0 +1,48 @@
+#include <LiquidCrystal.h>
+int rs = 7;
+int en = 8;
+int d4 = 9;
+int d5 = 10;
+int d6 = 11;
+int d7 = 12;
+int trig = 6;
+int echo = 5;
+float ptt;
+int dly = 10;
+float ptcms;
+float ptmiles;
+float ptinches;
+int dly1 = 25;
+LiquidCrystal lcd(rs, en, d4, d5, d6, d7);
+
+void setup(){
+  Serial.begin(9600);
+  pinMode(trig, OUTPUT);
+  pinMode(echo, INPUT);
+  lcd.begin(16, 2);
+}
+
+void loop(){
+  digitalWrite(trig, LOW);
+  delayMicroseconds(dly);
+  digitalWrite(trig, HIGH);
+  delayMicroseconds(dly);
+  digitalWrite(trig, LOW);
+  ptt = pulseIn(echo, HIGH);
+  ptcms = ((ptt * 0.000001) * 34300) / 2;
+  ptmiles = (((ptt * 0.000001) / 3600) * 767) / 2;
+  ptinches = (((ptt * 0.000001)) * 13499.2) / 2;
+  delay(dly1);
+  Serial.print("Centimeters: ");
+  Serial.print(ptcms);
+  Serial.print(", ");
+  Serial.print("Miles: ");
+  Serial.print(ptmiles);
+  Serial.print(", ");
+  Serial.print("Inches: ");
+  Serial.println(ptinches);
+  lcd.setCursor(0, 0);
+  lcd.print("Inches: ");
+  lcd.print(ptinches);
+  delay(dly);
+}
