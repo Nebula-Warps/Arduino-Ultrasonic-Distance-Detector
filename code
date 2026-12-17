@@ -1,48 +1,127 @@
+#include <Arduino.h>
 #include <LiquidCrystal.h>
-int rs = 7;
-int en = 8;
-int d4 = 9;
-int d5 = 10;
-int d6 = 11;
-int d7 = 12;
-int trig = 6;
-int echo = 5;
-float ptt;
-int dly = 10;
-float ptcms;
-float ptmiles;
-float ptinches;
-int dly1 = 25;
+
+constexpr uint8_t button = 2;
+constexpr uint8_t rs = 7;
+constexpr uint8_t en = 8;
+constexpr uint8_t d4 = 9;
+constexpr uint8_t d5 = 10;
+constexpr uint8_t d6 = 11;
+constexpr uint8_t d7 = 12;
+constexpr uint8_t trig = 6;
+constexpr uint8_t echo = 5;
+
+constexpr unsigned long buttonStableUs = 25000UL;
+constexpr unsigned long pingIntervalUs = 60000UL;
+constexpr unsigned long echoTimeoutUs = 30000UL;
+constexpr unsigned long resultDurationMs = 3000UL;
+constexpr unsigned long dotIntervalMs = 400UL;
+
 LiquidCrystal lcd(rs, en, d4, d5, d6, d7);
 
-void setup(){
-  Serial.begin(9600);
-  pinMode(trig, OUTPUT);
-  pinMode(echo, INPUT);
-  lcd.begin(16, 2);
+bool pressPending = false;
+bool hasPinged = false;
+bool showingResult = false;
+uint8_t dotCount = 0;
+unsigned long lastPingUs = 0;
+unsigned long resultStartedMs = 0;
+unsigned long dotsUpdatedMs = 0;
+
+void showWaiting() {
+  lcd.clear();
+  lcd.print(F("Place a target"));
+  lcd.setCursor(0, 1);
+  lcd.print(F("waiting"));
+  dotCount = 0;
+  dotsUpdatedMs = millis();
+  showingResult = false;
 }
 
-void loop(){
+bool buttonJustPressed() {
+  static uint8_t lastRaw = HIGH;
+  static uint8_t stable = HIGH;
+  static unsigned long changedUs = 0;
+
+  const uint8_t raw = digitalRead(button);
+  const unsigned long nowUs = micros();
+  if (raw != lastRaw) {
+    lastRaw = raw;
+    changedUs = nowUs;
+  }
+
+  if (raw != stable && nowUs - changedUs >= buttonStableUs) {
+    stable = raw;
+    return stable == LOW;
+  }
+  return false;
+}
+
+void measureAndShowResult() {
   digitalWrite(trig, LOW);
-  delayMicroseconds(dly);
+  delayMicroseconds(2);
   digitalWrite(trig, HIGH);
-  delayMicroseconds(dly);
+  delayMicroseconds(10);
   digitalWrite(trig, LOW);
-  ptt = pulseIn(echo, HIGH);
-  ptcms = ((ptt * 0.000001) * 34300) / 2;
-  ptmiles = (((ptt * 0.000001) / 3600) * 767) / 2;
-  ptinches = (((ptt * 0.000001)) * 13499.2) / 2;
-  delay(dly1);
-  Serial.print("Centimeters: ");
-  Serial.print(ptcms);
-  Serial.print(", ");
-  Serial.print("Miles: ");
-  Serial.print(ptmiles);
-  Serial.print(", ");
-  Serial.print("Inches: ");
-  Serial.println(ptinches);
-  lcd.setCursor(0, 0);
-  lcd.print("Inches: ");
-  lcd.print(ptinches);
-  delay(dly);
+  lastPingUs = micros();
+  hasPinged = true;
+
+  const unsigned long echoUs = pulseIn(echo, HIGH, echoTimeoutUs);
+
+  lcd.clear();
+  if (echoUs == 0) {
+    lcd.print(F("No echo"));
+  } else {
+    const float ptcms = echoUs * 0.01715f;
+    const float ptinches = ptcms / 2.54f;
+    const float ptmiles = ptcms / 160934.4f;
+
+    lcd.print(F("Inches: "));
+    lcd.print(ptinches, 2);
+
+    Serial.print(F("Centimeters: "));
+    Serial.print(ptcms, 2);
+    Serial.print(F(", Miles: "));
+    Serial.print(ptmiles, 8);
+    Serial.print(F(", Inches: "));
+    Serial.println(ptinches, 2);
+  }
+
+  resultStartedMs = millis();
+  showingResult = true;
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(trig, OUTPUT);
+  digitalWrite(trig, LOW);
+  pinMode(echo, INPUT);
+  pinMode(button, INPUT_PULLUP);
+  lcd.begin(16, 2);
+  showWaiting();
+}
+
+void loop() {
+  if (buttonJustPressed()) {
+    pressPending = true;
+  }
+
+  if (pressPending && (!hasPinged || micros() - lastPingUs >= pingIntervalUs)) {
+    pressPending = false;
+    measureAndShowResult();
+    return;
+  }
+
+  const unsigned long nowMs = millis();
+  if (showingResult) {
+    if (nowMs - resultStartedMs >= resultDurationMs) {
+      showWaiting();
+    }
+  } else if (nowMs - dotsUpdatedMs >= dotIntervalMs) {
+    dotsUpdatedMs = nowMs;
+    dotCount = (dotCount + 1) % 4;
+    lcd.setCursor(7, 1);
+    for (uint8_t i = 0; i < 3; ++i) {
+      lcd.write(i < dotCount ? '.' : ' ');
+    }
+  }
 }
